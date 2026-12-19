@@ -183,7 +183,12 @@ for(const k of ["start","freq","prev","log","resp","turn","edit","vezes","fila",
 S.extra=S.extra||[];S.people=S.people||[];S.quartos=S.quartos||[];S.pets=S.pets||[];S.del=S.del||[];S.hist=S.hist||[];
 S.setup=S.setup||S.people.length>0;S.faxinas=Array.isArray(S.faxinas)?S.faxinas:[];
 S.modoLimpeza=S.modoLimpeza==="dia"?"dia":"semana";S.diaFaxina=Number.isInteger(S.diaFaxina)&&S.diaFaxina>=0&&S.diaFaxina<=6?S.diaFaxina:6;
-let trocando="",passo="inicio",quantos=2,resumo="",avisoSeg=false,guia=null,modoEsc=S.modoLimpeza,faxDia=S.diaFaxina;
+// dias da faxina: um ou vários (ex.: seg, qua e sex); diaFaxina guarda o último deles e marca o fim da semana da sequência
+function normDias(a,f){const v=[...new Set((Array.isArray(a)?a:[]).filter(x=>Number.isInteger(x)&&x>=0&&x<=6))].sort((x,y)=>x-y);return v.length?v:[f]}
+S.diasFaxina=normDias(S.diasFaxina,S.diaFaxina);S.diaFaxina=Math.max(...S.diasFaxina);
+// guarda a escolha da tela "Como você prefere limpar?": semana, um dia só ou vários dias
+function aplicaRotina(){S.modoLimpeza=modoEsc==="semana"?"semana":"dia";S.diasFaxina=normDias(modoEsc==="dia"?faxDias.slice(-1):faxDias,6);S.diaFaxina=Math.max(...S.diasFaxina)}
+let trocando="",passo="inicio",quantos=2,resumo="",avisoSeg=false,guia=null,modoEsc=S.modoLimpeza==="dia"&&S.diasFaxina.length>1?"dias":S.modoLimpeza,faxDias=S.diasFaxina.slice();
 const save=()=>{try{localStorage.setItem("casa",JSON.stringify(S))}catch(e){}};
 const day=()=>{const d=new Date();return Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5)};
 for(const d of Object.values(S.done))S.log[d]=S.log[d]||1;
@@ -201,14 +206,26 @@ const freqRaw=t=>t.base?1:S.freq[t[0]]??t[3];
 const faxina=t=>S.modoLimpeza==="dia"&&freqRaw(t)>=7;
 const freq=t=>{const f=freqRaw(t);return faxina(t)?Math.max(7,Math.round(f/7)*7):f};
 const semDia=d=>(d+4)%7;
-const proxFax=d=>d+((S.diaFaxina-semDia(d)+7)%7);
-const perto=d=>d+((S.diaFaxina-semDia(d)+10)%7)-3;
+const proxFax=(d,F)=>d+((F-semDia(d)+7)%7);
+const perto=(d,F)=>d+((F-semDia(d)+10)%7)-3;
 const has=r=>r==="pets"?S.pets.length>0:r==="geral"||S.rooms.includes(r)||!!quarto(r);
 const ativas=()=>all().filter(t=>has(t[1])&&freq(t)>0);
 // quem é 2x por dia vira duas: almoço e jantar
 const mine=()=>ativas().flatMap(t=>S.vezes[t[0]]===2?VEZ.map((v,i)=>Object.assign([...t],{0:t[0]+"~"+i,2:t[2]+" ("+v+")",base:t[0],slot:i})):[t]);
+// faxina em vários dias: cada cômodo vai inteiro para o dia mais leve; com menos cômodos que dias, divide por tarefa
+let atrib={sig:"",m:{}};
+function diaDe(t){
+ const ds=S.diasFaxina;if(ds.length===1)return ds[0];
+ const l=ativas().filter(faxina),sig=ds.join()+"|"+l.map(x=>x[0]+":"+x[1]+":"+x[4]+":"+freq(x)).join();
+ if(atrib.sig!==sig){
+  const m={},carga=ds.map(()=>0),peso=x=>x[4]*7/freq(x),salas=[...new Set(l.map(x=>x[1]))];
+  const grupos=salas.length>=ds.length?salas.map(r=>l.filter(x=>x[1]===r)):l.map(x=>[x]);
+  grupos.map(g=>[g,g.reduce((n,x)=>n+peso(x),0)]).sort((a,b)=>b[1]-a[1]||String(a[0][0][0]).localeCompare(String(b[0][0][0]))).forEach(([g,w])=>{
+   const i=carga.indexOf(Math.min(...carga));carga[i]+=w;for(const x of g)m[x[0]]=ds[i]});
+  atrib={sig,m}}
+ return atrib.m[t[0]]??ds[0]}
 const ancora=t=>{const a=S.done[t[0]]!=null?S.done[t[0]]+freq(t):S.start[t[0]]??day();
- return !faxina(t)?a:S.done[t[0]]!=null?perto(a):proxFax(a)};
+ return !faxina(t)?a:S.done[t[0]]!=null?perto(a,diaDe(t)):proxFax(a,diaDe(t))};
 // datas previstas; S.mov guarda o que foi adiado, adiantado ou cancelado (dia negativo)
 function datas(t,ate){
  const r=[],f=freq(t);
@@ -418,8 +435,10 @@ function progresso(){
  const porPessoa=S.people.length>1?S.people.map(p=>[p,semana.filter(h=>h.p===p.id).length]).sort((a,b)=>b[1]-a[1]).map(([p,n])=>`<div class="linha"><span>${av(p)}${esc(p.nome)}</span><b>${n}</b></div>`).join(""):"";
  return secao("progresso","Progresso e conquistas",`<p><b>${semana.length*10} pontos</b> nos últimos 7 dias</p><p>Tarefas feitas: ${semana.length} em 7 dias e ${mes.length} em 30 dias.</p><p class="soft">${S.modoLimpeza==="dia"?"A cada 4 semanas seguidas você ganha 1 folga (máximo 2). Ela salva a sequência se você pular uma semana.":"A cada 7 dias seguidos você ganha 1 folga (máximo 2). Ela salva a sequência se você ficar um dia sem fazer tarefas."}</p>${porPessoa?"<p><b>Quem fez mais em 7 dias</b></p>"+porPessoa:""}<div class="chips">${(S.modoLimpeza==="dia"?CONQ_SEM:CONQUISTAS).map(([n,ok])=>`<span class="selo ${ok(total,q)?"ganho":""}">${ok(total,q)?"✓ ":""}${n}</span>`).join("")}</div>`)}
 function rotinaUI(){
- const dia=modoEsc==="dia";
- return `<div class="chips"><button type="button" data-rotina="semana" aria-pressed="${!dia}">Um pouco por dia</button><button type="button" data-rotina="dia" aria-pressed="${dia}">Faxina num dia só</button></div><p class="soft">${dia?"As tarefas semanais ficam todas no dia escolhido. As diárias continuam todo dia.":"O app espalha as tarefas pela semana, em uns 35 minutos por dia."}</p>${dia?`<p><b>Qual dia?</b></p><div class="chips">${DIAS_C.map((n,i)=>`<button type="button" data-sem="${i}" aria-pressed="${faxDia===i}">${n}</button>`).join("")}</div>`:""}`}
+ const dia=modoEsc==="dia",dias=modoEsc==="dias";
+ const botoes=()=>`<div class="chips">${DIAS_C.map((n,i)=>`<button type="button" data-sem="${i}" aria-pressed="${faxDias.includes(i)}">${n}</button>`).join("")}</div>`;
+ const texto=dias?"As tarefas semanais são divididas entre os dias que você marcar, um cômodo por vez. As diárias continuam todo dia.":dia?"As tarefas semanais ficam todas no dia escolhido. As diárias continuam todo dia.":"O app espalha as tarefas pela semana, em uns 35 minutos por dia.";
+ return `<div class="chips"><button type="button" data-rotina="semana" aria-pressed="${!dia&&!dias}">Um pouco por dia</button><button type="button" data-rotina="dia" aria-pressed="${dia}">Faxina num dia só</button><button type="button" data-rotina="dias" aria-pressed="${dias}">Escolher os dias</button></div><p class="soft">${texto}</p>${dia?`<p><b>Qual dia?</b></p>${botoes()}`:dias?`<p><b>Quais dias?</b> <span class="soft">Marque quantos quiser.</span></p>${botoes()}`:""}`}
 function casa(){
  const check=FIXOS.filter(k=>k!=="geral"&&k!=="pets").map(k=>`<label class="check"><input type="checkbox" id="r-${k}" data-room="${k}"${S.rooms.includes(k)?" checked":""}>${ROOMS[k]}</label>`).join("");
  const meus=S.quartos.map(q=>`<div class="linha"><span>${esc(q.nome)}<br><small class="soft">${TIPOS[q.tipo]}</small></span>${perigo(q.id,"Remover")}</div>`).join("");
@@ -588,7 +607,8 @@ function render(){
   if(S.people.length>1&&!pessoa(S.eu))h+=quemSou();
   if(S.people.length>1&&!S.convidou)h+=`<section class="seqcard convite"><b>Chame a família!</b><p class="soft">O Climpy fica melhor quando todo mundo marca o que fez.</p><button class="primary rapido" data-convidar>Convidar pelo WhatsApp</button><button class="rapido" data-convite-nao>Agora não</button><p id="aviso-c" role="status"></p></section>`;
   h+=cartaoSeq();
-  if(S.modoLimpeza==="dia"){const f=(S.diaFaxina-semDia(day())+7)%7;h+=`<p class="soft"><b>${f===0?"Hoje é dia de faxina!":"Dia da faxina: "+DIAS[S.diaFaxina]+(f===1?" (amanhã)":" (em "+f+" dias)")}</b></p>`}
+  if(S.modoLimpeza==="dia"){const ds=S.diasFaxina,dist=x=>(x-semDia(day())+7)%7,f=Math.min(...ds.map(dist)),prox=ds.find(x=>dist(x)===f),nomes=ds.map(x=>DIAS_C[x]);
+   h+=`<p class="soft"><b>${f===0?"Hoje é dia de faxina!":(ds.length>1?"Próxima faxina: ":"Dia da faxina: ")+DIAS[prox]+(f===1?" (amanhã)":" (em "+f+" dias)")}</b></p>`+(ds.length>1?`<p class="soft">Seus dias de faxina: ${nomes.slice(0,-1).join(", ")} e ${nomes[nomes.length-1]}</p>`:"")}
   if(n)h+=`<p><b>${no} de ${n} feitas hoje</b></p><div class="barra" aria-hidden="true"><i style="width:${100*no/n}%"></i></div>`;
   if(nd){const f=filaGuia(due),fx=S.modoLimpeza==="dia"&&f.some(faxina),ult=S.faxinas[S.faxinas.length-1];
    if(f.length)h+=`<button class="primary rapido" data-guia>${fx?"🧽 Começar a faxina":"Começar"} · ${f.length} ${f.length===1?"tarefa":"tarefas"} · ${min(f)} min</button>${fx&&ult?`<p class="soft">Sua última faxina: ${hm(ult.min)}</p>`:""}`;
@@ -631,7 +651,7 @@ function divisao(){
  if(n<2)return h+`<p class="soft">Com uma pessoa só, tudo fica com ela.</p>`;
  return h+`<h2>Quem faz o quê</h2><div class="pizzas">${pizza("Casa toda, no total",list,true)}${rooms.map(([r,c])=>pizza(r==="Casa toda"?"Tarefas gerais":r,c)).join("")}</div>`}
 // ---------- código da casa ----------
-const CAMPOS=["rooms","quartos","extra","edit","freq","vezes","people","resp","fila","ini","turn","done","start","log","by","setup","sozinho","pets","pet","del","mov","hist","modoLimpeza","diaFaxina","faxinas"];
+const CAMPOS=["rooms","quartos","extra","edit","freq","vezes","people","resp","fila","ini","turn","done","start","log","by","setup","sozinho","pets","pet","del","mov","hist","modoLimpeza","diaFaxina","diasFaxina","faxinas"];
 const gerarCodigo=()=>JSON.stringify(Object.fromEntries(CAMPOS.map(k=>[k,S[k]])));
 const codigo=()=>`<p class="soft">Copie o código e guarde em um lugar seguro, ou envie para quem mora com você colar aqui. É uma cópia do momento, não atualiza sozinha.</p><button class="rapido" data-copiar>Copiar código da casa</button><textarea id="codigo" rows="3" aria-label="Código da casa" placeholder="Cole aqui o código recebido"></textarea><button class="rapido" data-usar>Usar este código</button><p id="aviso" role="status"></p>`;
 function copiar(){
@@ -656,7 +676,8 @@ function usar(){
    resp:mapa(v.resp,texto),fila:mapa(v.fila,x=>Array.isArray(x)&&x.every(texto)),vezes:mapa(v.vezes,x=>x===2),
    by:mapa(v.by,texto),faxinas:(Array.isArray(v.faxinas)?v.faxinas:[]).filter(x=>x&&Number.isInteger(x.d)&&Number.isFinite(x.min)&&x.min>0&&Number.isFinite(x.est)&&x.est>0).slice(-30).map(x=>({d:x.d,min:Math.round(x.min),n:Math.round(x.n)||0,est:Math.round(x.est)})),setup:true,sozinho:v.sozinho===true,modoLimpeza:v.modoLimpeza==="dia"?"dia":"semana",diaFaxina:Number.isInteger(v.diaFaxina)&&v.diaFaxina>=0&&v.diaFaxina<=6?v.diaFaxina:6,freq:nums(v.freq),ini:nums(v.ini),turn:nums(v.turn),done:nums(v.done),start:nums(v.start),log:nums(v.log)});
   Object.keys(ROOMS).filter(k=>!FIXOS.includes(k)).forEach(k=>delete ROOMS[k]);
-  modoEsc=S.modoLimpeza;faxDia=S.diaFaxina;ed=null;recado="Casa carregada.";save();render()}
+  S.diasFaxina=normDias(v.diasFaxina,S.diaFaxina);S.diaFaxina=Math.max(...S.diasFaxina);
+  modoEsc=S.modoLimpeza==="dia"&&S.diasFaxina.length>1?"dias":S.modoLimpeza;faxDias=S.diasFaxina.slice();ed=null;recado="Casa carregada.";save();render()}
  catch(e){document.getElementById("aviso").textContent="Esse código não funcionou. Copie o texto inteiro e tente de novo."}}
 // ---------- ações ----------
 function add(nome,room,f,m){
@@ -671,11 +692,11 @@ function novoComodo(nome,tipo){
 function zerar(){
  const modo=S.modo;
  for(const k in S)delete S[k];
- Object.assign(S,{modo,rooms:[],done:{},extra:[],people:[],quartos:[],pets:[],del:[],hist:[],faxinas:[],modoLimpeza:"semana",diaFaxina:6});
+ Object.assign(S,{modo,rooms:[],done:{},extra:[],people:[],quartos:[],pets:[],del:[],hist:[],faxinas:[],modoLimpeza:"semana",diaFaxina:6,diasFaxina:[6]});
  for(const k of ["start","freq","prev","log","resp","turn","edit","vezes","fila","ini","by","pet","mov"])S[k]={};
  Object.keys(ROOMS).filter(k=>!FIXOS.includes(k)).forEach(k=>delete ROOMS[k]);
  for(const k in qtd)delete qtd[k];for(const k in nomes)delete nomes[k];
- modoEsc="semana";faxDia=6;passo="inicio";tab="hoje";ed=null;certeza="";save()}
+ modoEsc="semana";faxDias=[6];passo="inicio";tab="hoje";ed=null;certeza="";save()}
 // sem data fixa: o plano espalha pela semana
 function todas(){
  for(const k of Object.keys(ROOMS).filter(has)){
@@ -726,8 +747,11 @@ document.addEventListener("click",e=>{
  if(b.hasAttribute("data-sair")){guia=null;render();return}
  if(b.hasAttribute("data-guia-feito")&&guia){const id=guia.ids[guia.i],min=mine().find(t=>t[0]===id)?.[4]||0;let fez=false;if(S.done[id]!==day()){toggle(id);guia.feitas++;fez=true}if(guia.fx)marcaTempo(fez?min:0,fez);guia.i++;render();window.scrollTo(0,0);return}
  if(b.hasAttribute("data-guia-pular")&&guia){guia.puladas++;if(guia.fx)marcaTempo(0,false);guia.i++;render();window.scrollTo(0,0);return}
- if(d.rotina||d.sem!==undefined){if(d.rotina)modoEsc=d.rotina;if(d.sem!==undefined)faxDia=+d.sem;if(S.setup){S.modoLimpeza=modoEsc;S.diaFaxina=faxDia;save()}render();return}
- if(b.hasAttribute("data-rotina-ok")){S.modoLimpeza=modoEsc;S.diaFaxina=faxDia;S.setup=true;tab="tarefas";save();render();return}
+ if(d.rotina||d.sem!==undefined){
+  if(d.rotina){modoEsc=d.rotina;if(modoEsc==="dia")faxDias=[faxDias[faxDias.length-1]];else if(modoEsc==="dias"&&faxDias.length<2)faxDias=[1,3,5]}
+  if(d.sem!==undefined){const i=+d.sem;faxDias=modoEsc==="dias"?(faxDias.includes(i)?(faxDias.length>1?faxDias.filter(x=>x!==i):faxDias):[...faxDias,i].sort((a,b)=>a-b)):[i]}
+  if(S.setup){aplicaRotina();save()}render();return}
+ if(b.hasAttribute("data-rotina-ok")){aplicaRotina();S.setup=true;tab="tarefas";save();render();return}
  if(d.tudo){for(const t of ativas()){S.resp[t[0]]=d.tudo;delete S.fila[t[0]]}save();render();return}
  if(d.fila){const i=ed.fila.indexOf(d.fila);i<0?ed.fila.push(d.fila):ed.fila.splice(i,1);render();return}
  if(b.hasAttribute("data-fechar")){ed=null;render();return}
