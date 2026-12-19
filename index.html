@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Climpy</title>
-<meta name="claude:search" content="App simples de limpeza da casa para quem mora sozinho. Mostra o que limpar hoje em banheiro, cozinha, quarto e sala, com produtos, ferramentas e passo a passo, e permite marcar o que já foi feito. Divide as tarefas pela semana, sugere o que fazer em 15 minutos, aceita tarefas próprias e tem um mascote que conta os dias seguidos. Permite adicionar as pessoas da casa, dividir as tarefas e ver a divisão em gráficos de pizza, com calendário para adiar ou cancelar, pets, fotos ou avatares, revezamento (inclusive almoço e jantar), edição de tarefas, cômodos com nome e um código para copiar a casa para outro celular. Tem botão Começar que guia as tarefas do dia uma a uma, sequência de dias seguidos com folgas e um aviso de segurança discreto. Permite escolher entre espalhar as tarefas pela semana ou fazer a faxina toda num dia só.">
+<meta name="claude:search" content="App simples de limpeza da casa para quem mora sozinho. Mostra o que limpar hoje em banheiro, cozinha, quarto e sala, com produtos, ferramentas e passo a passo, e permite marcar o que já foi feito. Divide as tarefas pela semana, sugere o que fazer em 15 minutos, aceita tarefas próprias e tem um mascote que conta os dias seguidos. Permite adicionar as pessoas da casa, dividir as tarefas e ver a divisão em gráficos de pizza, com calendário para adiar ou cancelar, pets, fotos ou avatares, revezamento (inclusive almoço e jantar), edição de tarefas, cômodos com nome e um código para copiar a casa para outro celular. Tem botão Começar que guia as tarefas do dia uma a uma, sequência de dias seguidos com folgas e um aviso de segurança discreto. Permite escolher entre espalhar as tarefas pela semana ou fazer a faxina toda num dia só. No dia da faxina, o botão Começar monta a rota cômodo por cômodo, mede o tempo, guarda o recorde e gera um texto de faxina feita para compartilhar. Convida a família pelo WhatsApp e envia o resumo do dia ou da semana com quem fez o quê.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;900&display=swap">
 <style>
@@ -121,6 +121,7 @@ header h1{padding-right:100px}
 .guia .info b{font-size:22px}
 .guia ol{font-size:17px;line-height:1.5;padding-left:22px}
 .guia.fim{text-align:center}.guia.fim .fogo{font-size:56px}.guia.fim .seqcard{text-align:left}
+.convite b{display:block;font-size:19px;font-weight:900}
 </style>
 <main>
 <header>
@@ -176,11 +177,11 @@ const SUG=[["Tirar o lixo","geral",2,5],["Lavar roupa","area",7,15],["Limpar a �
 const MODELOS={quarto:["cama","chao-q"],banheiro:["vaso","box","pia-b"],lavabo:["vaso","pia-b"],cozinha:["pia-c","fogao","geladeira"],sala:["sofa","chao-s"],outro:["chao-q"]};
 const TIPOS={quarto:"Quarto",sala:"Sala",banheiro:"Banheiro",lavabo:"Lavabo",cozinha:"Cozinha",area:"Área de serviço",quintal:"Quintal",outro:"Outro"};
 const VEZ=["almoço","jantar"];
-let S={rooms:BASE.slice(),done:{}},tab="hoje",rapido=false,ed=null,certeza="",recado="";
+let S={rooms:BASE.slice(),done:{}},tab="hoje",rapido=false,ed=null,certeza="",recado="",alvoRecado="aviso";
 try{const v=JSON.parse(localStorage.getItem("casa"));if(v&&v.rooms&&v.done)S=v}catch(e){}
 for(const k of ["start","freq","prev","log","resp","turn","edit","vezes","fila","ini","by","pet","mov"])S[k]=S[k]||{};
 S.extra=S.extra||[];S.people=S.people||[];S.quartos=S.quartos||[];S.pets=S.pets||[];S.del=S.del||[];S.hist=S.hist||[];
-S.setup=S.setup||S.people.length>0;
+S.setup=S.setup||S.people.length>0;S.faxinas=Array.isArray(S.faxinas)?S.faxinas:[];
 S.modoLimpeza=S.modoLimpeza==="dia"?"dia":"semana";S.diaFaxina=Number.isInteger(S.diaFaxina)&&S.diaFaxina>=0&&S.diaFaxina<=6?S.diaFaxina:6;
 let trocando="",passo="inicio",quantos=2,resumo="",avisoSeg=false,guia=null,modoEsc=S.modoLimpeza,faxDia=S.diaFaxina;
 const save=()=>{try{localStorage.setItem("casa",JSON.stringify(S))}catch(e){}};
@@ -281,20 +282,49 @@ function cartaoSeq(){
  return `<section class="seqcard"><div class="seqtopo"><span class="fogo ${q.feitoHoje?"":"cinza"}" aria-hidden="true">🔥</span><div><b>${q.n} ${uni(q.n)}</b><small>Recorde: ${q.melhor} · 🛡 ${q.folgas} ${q.folgas===1?"folga":"folgas"}</small></div></div><div class="semana" role="list">${dias}</div><p>${msg}</p></section>`}
 // fila do modo Começar: o que é meu ou sem dono; no modo 15 minutos, só o que cabe
 const devidas=()=>mine().filter(t=>left(t)<=0).sort((a,b)=>urg(b)-urg(a)||(a.slot||0)-(b.slot||0));
+// rota da faxina: cômodo por cômodo, com o chão por último em cada um
+const ORDEM=["quarto","sala","banheiro","lavabo","cozinha","area","quintal","pets","geral"];
+const tipoDe=t=>quarto(t[1])?.tipo||t[1];
+const posFax=t=>{const i=ORDEM.indexOf(tipoDe(t));return i<0?99:i};
+const ehChao=t=>/ch[ãa]o/i.test(t[2])?1:0;
+const rotaFaxina=l=>l.map((t,i)=>[t,i]).sort((a,b)=>posFax(a[0])-posFax(b[0])||String(a[0][1]).localeCompare(String(b[0][1]))||ehChao(a[0])-ehChao(b[0])||a[1]-b[1]).map(x=>x[0]);
+const hm=m=>m>=60?Math.floor(m/60)+"h"+(m%60?String(m%60).padStart(2,"0"):""):m+" min";
 function filaGuia(due){
  let l=due.slice();
  if(S.people.length>1&&pessoa(S.eu)){const meus=l.filter(t=>{const p=dono(t);return !p||p.id===S.eu});if(meus.length)l=meus}
  if(rapido){const p=pick(l,15);if(p.length)l=p}
+ if(S.modoLimpeza==="dia"&&l.some(faxina))l=rotaFaxina(l);
  return l}
 const lembreProdutos=t=>/desinfetante|detergente|sabão|sanitária|alvejante/i.test(t[5]||"")?`<p class="soft"><small>⚠ Nunca misture produtos de limpeza.</small></p>`:"";
+// tempo da faxina: soma o intervalo entre um toque e outro, sem contar pausas longas
+function marcaTempo(min,feita){
+ const g=guia,agora=Date.now();
+ if(S.fax?.d!==day())S.fax={d:day(),seg:0,n:0,est:0};
+ S.fax.seg+=Math.min(agora-g.ult,40*6e4);g.ult=agora;
+ if(feita){S.fax.n++;S.fax.est+=min}
+ save()}
+// só guarda a faxina que foi até o fim, sem pular nada; o recorde compara faxinas de tamanho parecido
+function registraFaxina(g){
+ g.reg=true;
+ const f=S.fax;
+ if(g.puladas||g.feitas<2||f?.d!==day()||!f.est)return;
+ const min=Math.max(1,Math.round(f.seg/6e4)),antes=S.faxinas.filter(x=>x.d!==day()),
+  comp=antes.filter(x=>Math.abs(x.est-f.est)<=.3*f.est).map(x=>x.min);
+ Object.assign(g,{min,n:f.n,primeira:!comp.length,recorde:comp.length>0&&min<Math.min(...comp),melhor:Math.min(min,...comp)});
+ S.faxinas=antes.concat({d:day(),min,n:f.n,est:f.est}).slice(-30);save()}
+const fimFax=g=>`<p><b>Tempo total: ${hm(g.min)}</b></p>`+(g.recorde?`<p><span class="selo ganho">🏆 Novo recorde de tempo!</span></p>`:g.primeira?`<p class="soft">Primeira faxina registrada. Da próxima vez, tente bater este tempo!</p>`:`<p class="soft">Seu melhor tempo: ${hm(g.melhor)}</p>`)+`<button class="rapido" data-fax-compartilhar>Compartilhar minha faxina</button>${caixaTexto()}<p id="aviso-f" role="status"></p>`;
+function salaGuia(g,lista,resto,t){
+ const salas=[...new Set(g.ids.map(id=>lista.find(x=>x[0]===id)?.[1]).filter(Boolean))],prox=resto.find(x=>x[1]!==t[1]);
+ return `<h2>🧽 ${ROOMS[t[1]]}</h2><p class="soft">Cômodo ${salas.indexOf(t[1])+1} de ${salas.length}${prox?" · depois: "+ROOMS[prox[1]]:" · último cômodo"}</p>`}
 function guiado(){
  const g=guia,lista=mine();
  while(g.i<g.ids.length&&!lista.find(t=>t[0]===g.ids[g.i]))g.i++;
  const resto=g.ids.slice(g.i).map(id=>lista.find(t=>t[0]===id)).filter(Boolean),t=resto[0];
- if(!t)return `<div class="guia fim"><span class="fogo" aria-hidden="true">${g.feitas?"🎉":"👍"}</span><h2>${g.feitas?"Missão cumprida!":"Por hoje é isso"}</h2><p>${g.feitas} ${g.feitas===1?"tarefa feita":"tarefas feitas"}${g.puladas?" · "+g.puladas+(g.puladas===1?" pulada":" puladas"):""}</p>${cartaoSeq()}<button class="primary rapido" data-sair>Voltar para Hoje</button></div>`;
- const total=g.ids.length,p=dono(t),min=resto.reduce((n,x)=>n+x[4],0);
+ if(!t&&g.fx&&!g.reg)registraFaxina(g);
+ if(!t)return `<div class="guia fim"><span class="fogo" aria-hidden="true">${g.feitas?"🎉":"👍"}</span><h2>${g.min?"Faxina completa!":g.feitas?"Missão cumprida!":"Por hoje é isso"}</h2><p>${g.feitas} ${g.feitas===1?"tarefa feita":"tarefas feitas"}${g.puladas?" · "+g.puladas+(g.puladas===1?" pulada":" puladas"):""}</p>${g.min?fimFax(g):""}${cartaoSeq()}<button class="primary rapido" data-sair>Voltar para Hoje</button></div>`;
+ const total=g.ids.length,p=dono(t),min=resto.reduce((n,x)=>n+x[4],0),pct=g.fx&&g.est?Math.max(0,Math.min(100,100*(1-min/g.est))):100*g.i/total,sala=g.fx?salaGuia(g,lista,resto,t):"";
  const como=t[5]?`<p><b>Pegue:</b> ${t[5]}</p><ol>${t[6].map(x=>"<li>"+x+"</li>").join("")}</ol>${lembreProdutos(t)}`:`<p class="soft">Faça do seu jeito e toque em "Já fiz" quando terminar.</p>`;
- return `<div class="guia"><div class="guia-topo"><button data-sair aria-label="Sair do passo a passo">✕ Sair</button><b>Tarefa ${g.i+1} de ${total}</b></div><div class="barra" aria-hidden="true"><i style="width:${100*g.i/total}%"></i></div><p class="soft">Faltam uns ${min} min no total</p><article class="cartao"><div class="topo">${figura(t)}<span class="info"><b>${esc(t[2])}</b>${quarto(t[1])?`<span class="pill">${ROOMS[t[1]]}</span>`:""}<span class="pill">${t[4]} min</span>${p?`<span class="pill">${av(p)}${esc(p.nome)}</span>`:""}</span></div>${como}</article><button class="primary rapido" data-guia-feito>${resto.length>1?"Já fiz, próxima":"Já fiz, terminar"}</button><button class="rapido" data-guia-pular>Pular esta</button></div>`}
+ return `<div class="guia"><div class="guia-topo"><button data-sair aria-label="Sair do passo a passo">✕ Sair</button><b>Tarefa ${g.i+1} de ${total}</b></div><div class="barra" aria-hidden="true"><i style="width:${pct}%"></i></div><p class="soft">Faltam uns ${min} min no total</p>${sala}<article class="cartao"><div class="topo">${figura(t)}<span class="info"><b>${esc(t[2])}</b>${quarto(t[1])?`<span class="pill">${ROOMS[t[1]]}</span>`:""}<span class="pill">${t[4]} min</span>${p?`<span class="pill">${av(p)}${esc(p.nome)}</span>`:""}</span></div>${como}</article><button class="primary rapido" data-guia-feito>${resto.length>1?"Já fiz, próxima":"Já fiz, terminar"}</button><button class="rapido" data-guia-pular>Pular esta</button></div>`}
 const open=new Set();
 // [cor, desenho] por tipo de cômodo
 const ICONE={
@@ -376,7 +406,7 @@ function mascote(due){
  document.getElementById("fala").textContent=feliz?"Tudo em dia! "+(n>1?n+" "+uni(n)+", continue assim!":"Estou brilhando de alegria."):due.length?(due.length===1?"Falta só 1 tarefa hoje. Vamos?":"Hoje temos "+due.length+" tarefas. Uma de cada vez!"):"Vamos adicionar suas tarefas?";
  if(due.length)document.getElementById("fala").textContent=unicas(due).length===1?"Falta só 1 tarefa hoje. Vamos?":"Hoje temos "+unicas(due).length+" tarefas. Uma de cada vez!";
  const q=document.getElementById("seq");q.hidden=!n;q.textContent="🔥 "+n+" "+uni(n);
- if(guia&&tab==="hoje")document.getElementById("fala").textContent=guia.i<guia.ids.length?"Você consegue! Só esta agora.":"Missão cumprida!"}
+ if(guia&&tab==="hoje")document.getElementById("fala").textContent=guia.i<guia.ids.length?(guia.fx?"Cômodo por cômodo, você consegue!":"Você consegue! Só esta agora."):(guia.min?"Faxina completa! Você arrasou!":"Missão cumprida!")}
 const opcoes=(lista,atual)=>lista.map(([v,n])=>`<option value="${v}"${String(v)===String(atual)?" selected":""}>${n}</option>`).join("");
 const perigo=(chave,texto,extra="")=>`<button type="button" data-apagar="${chave}" ${extra}>${certeza===chave?"Confirmar?":texto}</button>`;
 const abertas=new Set(["moradores"]);
@@ -396,6 +426,7 @@ function casa(){
  const pets=S.pets.map(p=>perfil(p)).join("");
  const gente=S.sozinho?`<button class="rapido" data-junto>Agora moro com mais gente</button>`:divisao();
  return secao("moradores","Moradores e divisão",gente)
+ +(S.sozinho?"":secao("convidar","Convidar a família",convidarUI()))
  +secao("rotina","Como você limpa",rotinaUI())
  +secao("pets","Pets",`${pets}<form id="pet"><label>Nome<input id="pet-nome" required maxlength="20"></label><label>Tipo<select id="pet-tipo">${opcoes(Object.entries(ESPECIES).map(([k,v])=>[k,v[0]]),"cachorro")}</select></label><button class="primary todo">Adicionar pet</button></form>`)
  +secao("comodos","Cômodos",`${meus}<form id="comodo"><label class="todo">Nome do cômodo<input id="c-nome" required maxlength="30" placeholder="Ex.: Quarto das crianças"></label><label class="todo">Tipo<select id="c-tipo">${opcoes(Object.entries(TIPOS),"quarto")}</select></label><button class="primary todo">Adicionar cômodo</button></form><h2>Cômodos gerais</h2>${check}`)
@@ -473,13 +504,31 @@ function doDia(){
  const feitas=mine().filter(t=>S.done[t[0]]===day());
  return [...S.people,{nome:"Sem nome"}].map(p=>({p,t:feitas.filter(t=>p.id?S.by[t[0]]===p.id:!pessoa(S.by[t[0]]))})).filter(x=>x.p.id||x.t.length)}
 function quadro(){
- return `<h2>Quem fez o quê hoje</h2>`+doDia().map(x=>`<div class="linha"><span><b>${x.p.id?`${av(x.p)}`:""}${esc(x.p.nome)}</b><br><small class="soft">${x.t.map(t=>esc(t[2])).join(", ")||"nada ainda"}</small></span></div>`).join("")+`<button class="rapido" data-resumo>Enviar resumo para a família</button>${resumo?`<textarea id="texto" rows="6" readonly aria-label="Resumo do dia">${esc(resumo)}</textarea>`:""}<p id="aviso" role="status"></p>`}
-async function enviar(){
- const texto=`Climpy, ${new Date().toLocaleDateString("pt-BR")}\n`+doDia().map(x=>`${x.p.nome}: ${x.t.map(t=>t[2]).join(", ")||"nada ainda"}`).join("\n");
- try{await navigator.share({text:texto});return}catch(e){if(e.name==="AbortError")return}
- try{await navigator.clipboard.writeText(texto);recado="Resumo copiado. Cole no grupo da família.";resumo=""}
- catch(e){resumo=texto;recado="Selecione o texto e copie."}
- render()}
+ return `<h2>Quem fez o quê hoje</h2>`+doDia().map(x=>`<div class="linha"><span><b>${x.p.id?`${av(x.p)}`:""}${esc(x.p.nome)}</b><br><small class="soft">${x.t.map(t=>esc(t[2])).join(", ")||"nada ainda"}</small></span></div>`).join("")+`<button class="rapido" data-resumo>Enviar resumo do dia</button><button class="rapido" data-resumo-sem>Enviar resumo da semana</button><button class="rapido" data-convidar>Convidar alguém da família</button>${resumo?`<textarea id="texto" rows="6" readonly aria-label="Resumo do dia">${esc(resumo)}</textarea>`:""}<p id="aviso" role="status"></p>`}
+// usa o compartilhar do celular; se não houver, copia o texto
+async function compartilhar(texto,copiado,alvo="aviso",url=""){
+ try{await navigator.share(url?{text:texto,url}:{text:texto});return}catch(e){if(e.name==="AbortError")return}
+ try{await navigator.clipboard.writeText(url?texto+"\n"+url:texto);recado=copiado;resumo=""}
+ catch(e){resumo=url?texto+"\n"+url:texto;recado="Selecione o texto e copie."}
+ alvoRecado=alvo;render()}
+const caixaTexto=()=>resumo?`<textarea id="texto" rows="6" readonly aria-label="Texto para copiar">${esc(resumo)}</textarea>`:"";
+const enviar=()=>compartilhar(`Climpy, ${new Date().toLocaleDateString("pt-BR")}\n`+doDia().map(x=>`${x.p.nome}: ${x.t.map(t=>t[2]).join(", ")||"nada ainda"}`).join("\n"),"Resumo copiado. Cole no grupo da família.");
+function textoSemana(){
+ const h=S.hist.filter(x=>x.d>day()-7),n=h.length;
+ const linhas=[...S.people,{id:"",nome:"Sem nome"}].map(p=>[p.nome,h.filter(x=>p.id?x.p===p.id:!pessoa(x.p)).length]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
+ return `Climpy, resumo dos últimos 7 dias\n`+(n?linhas.map(([nome,k])=>`${nome}: ${k} ${k===1?"tarefa":"tarefas"} (${Math.round(100*k/n)}%)`).join("\n")+`\nTotal: ${n} ${n===1?"tarefa":"tarefas"}`:"Ninguém marcou tarefas ainda.")}
+// convite: o link do app vai pelo WhatsApp; o código da casa vai em seguida
+const linkApp=()=>doArquivo()?location.href.split("#")[0].split("?")[0]:"";
+function convidar(){
+ const link=linkApp(),
+  msg="Oi! Tô usando o Climpy pra gente dividir as tarefas da casa. É simples, mostra quem faz o quê e tem um mascote que comemora cada tarefa feita 😄"+(link?"\n\nAbre aqui: "+link:"")+"\n\nDepois eu te mando o código da casa: no app, toque em \"Recebi um código da casa\" e cole ele lá.";
+ const w=window.open("https://wa.me/?text="+encodeURIComponent(msg),"_blank");
+ S.convidou=true;save();
+ if(w)render();else compartilhar(msg,"Convite copiado. Cole no WhatsApp.","aviso-c")}
+const convidarUI=()=>`<p class="soft">São 2 passos: primeiro o convite com o link do app, depois o código da casa para a pessoa colar lá. Assim ela vê as mesmas tarefas.</p><button class="primary rapido" data-convidar>1. Convidar pelo WhatsApp</button><button class="rapido" data-codigo-zap>2. Enviar o código da casa</button>${linkApp()?"":`<p class="soft"><small>O link do app entra no convite quando você abre o Climpy pelo endereço publicado (o do Netlify).</small></p>`}${caixaTexto()}<p id="aviso-c" role="status"></p>`;
+function compartilharFax(){
+ const g=guia,q=sequencia().n;
+ compartilhar(`🧼 Faxina feita no Climpy!\n${g.n} ${g.n===1?"tarefa":"tarefas"} em ${hm(g.min)}${g.recorde?" · novo recorde 🏆":""}\n🔥 ${q} ${uni(q)}`,"Texto copiado. Cole onde quiser.","aviso-f",linkApp())}
 let mes=null,sel=null,mexendo="";
 const dataUTC=d=>new Date(d*864e5);
 const texto=(d,o)=>dataUTC(d).toLocaleDateString("pt-BR",{...o,timeZone:"UTC"});
@@ -537,11 +586,12 @@ function render(){
   const ok=list.filter(t=>S.done[t[0]]===day()&&!pend.has(base(t))),soon=list.filter(t=>left(t)>0&&S.done[t[0]]!==day()&&!pend.has(base(t))).sort((a,b)=>left(a)-left(b));
   const min=x=>x.reduce((n,t)=>n+t[4],0),nd=unicas(due).length,no=unicas(ok).length,n=no+nd;
   if(S.people.length>1&&!pessoa(S.eu))h+=quemSou();
+  if(S.people.length>1&&!S.convidou)h+=`<section class="seqcard convite"><b>Chame a família!</b><p class="soft">O Climpy fica melhor quando todo mundo marca o que fez.</p><button class="primary rapido" data-convidar>Convidar pelo WhatsApp</button><button class="rapido" data-convite-nao>Agora não</button><p id="aviso-c" role="status"></p></section>`;
   h+=cartaoSeq();
   if(S.modoLimpeza==="dia"){const f=(S.diaFaxina-semDia(day())+7)%7;h+=`<p class="soft"><b>${f===0?"Hoje é dia de faxina!":"Dia da faxina: "+DIAS[S.diaFaxina]+(f===1?" (amanhã)":" (em "+f+" dias)")}</b></p>`}
   if(n)h+=`<p><b>${no} de ${n} feitas hoje</b></p><div class="barra" aria-hidden="true"><i style="width:${100*no/n}%"></i></div>`;
-  if(nd){const f=filaGuia(due);
-   if(f.length)h+=`<button class="primary rapido" data-guia>Começar · ${f.length} ${f.length===1?"tarefa":"tarefas"} · ${min(f)} min</button>`;
+  if(nd){const f=filaGuia(due),fx=S.modoLimpeza==="dia"&&f.some(faxina),ult=S.faxinas[S.faxinas.length-1];
+   if(f.length)h+=`<button class="primary rapido" data-guia>${fx?"🧽 Começar a faxina":"Começar"} · ${f.length} ${f.length===1?"tarefa":"tarefas"} · ${min(f)} min</button>${fx&&ult?`<p class="soft">Sua última faxina: ${hm(ult.min)}</p>`:""}`;
    h+=`<button class="rapido" data-rapido>${rapido?"Ver tudo de hoje":"Tenho 15 minutos"}</button>`}
   if(rapido&&nd){const p=pick(due,15);h+=p.length?"<h2>Cabe em 15 min: "+min(p)+" min</h2>"+cards(p):"<h2>Cabe em 15 min</h2><p>As tarefas de hoje são mais longas que isso. Comece uma e faça o que der.</p>"}
   else h+="<h2>Para hoje: "+nd+(nd?" · "+min(due)+" min":"")+"</h2>"+(cards(due)||"<p>Nada pendente.</p>");
@@ -551,7 +601,7 @@ function render(){
   if(soon.length&&!rapido)h+="<h2>Nos próximos dias</h2>"+cards(soon)}
  if(tab==="hoje"&&!list.length)h=`<h2>Sua casa ainda não tem tarefas</h2><p class="soft">Escolha o que precisa ser feito em cada cômodo.</p><button class="primary rapido" data-ir>Adicionar tarefas</button>`;
  document.getElementById("view").innerHTML=h;
- const a=document.getElementById("aviso");if(a){a.textContent=recado;recado=""}
+ const a=document.getElementById(alvoRecado)||document.getElementById("aviso");if(a){a.textContent=recado;recado=""}alvoRecado="aviso";
  mascote(due)}
 const CORES=["#2a78d6","#e8710a","#8456d8","#d6457a","#3f8f3a","#b88a00"];
 const semana=t=>t[4]*7/freq(t);
@@ -581,11 +631,12 @@ function divisao(){
  if(n<2)return h+`<p class="soft">Com uma pessoa só, tudo fica com ela.</p>`;
  return h+`<h2>Quem faz o quê</h2><div class="pizzas">${pizza("Casa toda, no total",list,true)}${rooms.map(([r,c])=>pizza(r==="Casa toda"?"Tarefas gerais":r,c)).join("")}</div>`}
 // ---------- código da casa ----------
-const CAMPOS=["rooms","quartos","extra","edit","freq","vezes","people","resp","fila","ini","turn","done","start","log","by","setup","sozinho","pets","pet","del","mov","hist","modoLimpeza","diaFaxina"];
+const CAMPOS=["rooms","quartos","extra","edit","freq","vezes","people","resp","fila","ini","turn","done","start","log","by","setup","sozinho","pets","pet","del","mov","hist","modoLimpeza","diaFaxina","faxinas"];
+const gerarCodigo=()=>JSON.stringify(Object.fromEntries(CAMPOS.map(k=>[k,S[k]])));
 const codigo=()=>`<p class="soft">Copie o código e guarde em um lugar seguro, ou envie para quem mora com você colar aqui. É uma cópia do momento, não atualiza sozinha.</p><button class="rapido" data-copiar>Copiar código da casa</button><textarea id="codigo" rows="3" aria-label="Código da casa" placeholder="Cole aqui o código recebido"></textarea><button class="rapido" data-usar>Usar este código</button><p id="aviso" role="status"></p>`;
 function copiar(){
  const c=document.getElementById("codigo"),a=document.getElementById("aviso");
- c.value=JSON.stringify(Object.fromEntries(CAMPOS.map(k=>[k,S[k]])));
+ c.value=gerarCodigo();
  const manual=()=>{c.select();a.textContent="Selecione o texto e copie."};
  try{navigator.clipboard.writeText(c.value).then(()=>a.textContent="Código copiado.",manual)}catch(e){manual()}}
 // o código vem de fora: só entra o que tem o formato esperado
@@ -603,7 +654,7 @@ function usar(){
    people:v.people.filter(p=>/^p[a-z0-9]+$/.test(p.id)&&texto(p.nome)&&CORES[p.cor]).slice(0,6).map(p=>({id:p.id,nome:p.nome,cor:+p.cor,...cara(p)})),
    pets:(v.pets||[]).filter(p=>/^a[a-z0-9]+$/.test(p.id)&&texto(p.nome)).map(p=>({id:p.id,nome:p.nome,...cara(p)})),pet:mapa(v.pet,texto),mov:mapa(v.mov,x=>Number.isInteger(x)),del:(v.del||[]).filter(i=>T.some(m=>m[0]===i)),hist:(Array.isArray(v.hist)?v.hist:[]).filter(h=>h&&Number.isInteger(h.d)&&typeof h.i==="string"&&typeof h.p==="string").map(h=>({d:h.d,i:h.i,p:h.p})),
    resp:mapa(v.resp,texto),fila:mapa(v.fila,x=>Array.isArray(x)&&x.every(texto)),vezes:mapa(v.vezes,x=>x===2),
-   by:mapa(v.by,texto),setup:true,sozinho:v.sozinho===true,modoLimpeza:v.modoLimpeza==="dia"?"dia":"semana",diaFaxina:Number.isInteger(v.diaFaxina)&&v.diaFaxina>=0&&v.diaFaxina<=6?v.diaFaxina:6,freq:nums(v.freq),ini:nums(v.ini),turn:nums(v.turn),done:nums(v.done),start:nums(v.start),log:nums(v.log)});
+   by:mapa(v.by,texto),faxinas:(Array.isArray(v.faxinas)?v.faxinas:[]).filter(x=>x&&Number.isInteger(x.d)&&Number.isFinite(x.min)&&x.min>0&&Number.isFinite(x.est)&&x.est>0).slice(-30).map(x=>({d:x.d,min:Math.round(x.min),n:Math.round(x.n)||0,est:Math.round(x.est)})),setup:true,sozinho:v.sozinho===true,modoLimpeza:v.modoLimpeza==="dia"?"dia":"semana",diaFaxina:Number.isInteger(v.diaFaxina)&&v.diaFaxina>=0&&v.diaFaxina<=6?v.diaFaxina:6,freq:nums(v.freq),ini:nums(v.ini),turn:nums(v.turn),done:nums(v.done),start:nums(v.start),log:nums(v.log)});
   Object.keys(ROOMS).filter(k=>!FIXOS.includes(k)).forEach(k=>delete ROOMS[k]);
   modoEsc=S.modoLimpeza;faxDia=S.diaFaxina;ed=null;recado="Casa carregada.";save();render()}
  catch(e){document.getElementById("aviso").textContent="Esse código não funcionou. Copie o texto inteiro e tente de novo."}}
@@ -620,7 +671,7 @@ function novoComodo(nome,tipo){
 function zerar(){
  const modo=S.modo;
  for(const k in S)delete S[k];
- Object.assign(S,{modo,rooms:[],done:{},extra:[],people:[],quartos:[],pets:[],del:[],hist:[],modoLimpeza:"semana",diaFaxina:6});
+ Object.assign(S,{modo,rooms:[],done:{},extra:[],people:[],quartos:[],pets:[],del:[],hist:[],faxinas:[],modoLimpeza:"semana",diaFaxina:6});
  for(const k of ["start","freq","prev","log","resp","turn","edit","vezes","fila","ini","by","pet","mov"])S[k]={};
  Object.keys(ROOMS).filter(k=>!FIXOS.includes(k)).forEach(k=>delete ROOMS[k]);
  for(const k in qtd)delete qtd[k];for(const k in nomes)delete nomes[k];
@@ -671,10 +722,10 @@ document.addEventListener("click",e=>{
  if(d.apagar){if(certeza!==d.apagar)certeza=d.apagar;else{certeza="";apagar(d.apagar)}render();return}
  if(!b.hasAttribute("data-zerar"))certeza="";
  if(b.id==="seguranca"){avisoSeg=!avisoSeg;render();return}
- if(b.hasAttribute("data-guia")){const f=filaGuia(devidas());if(f.length)guia={ids:f.map(t=>t[0]),i:0,feitas:0,puladas:0};render();window.scrollTo(0,0);return}
+ if(b.hasAttribute("data-guia")){const f=filaGuia(devidas());if(f.length){const fx=S.modoLimpeza==="dia"&&f.some(faxina);guia={ids:f.map(t=>t[0]),i:0,feitas:0,puladas:0,fx,est:f.reduce((n,t)=>n+t[4],0),ult:Date.now()};if(fx&&S.fax?.d!==day())S.fax={d:day(),seg:0,n:0,est:0}}render();window.scrollTo(0,0);return}
  if(b.hasAttribute("data-sair")){guia=null;render();return}
- if(b.hasAttribute("data-guia-feito")&&guia){const id=guia.ids[guia.i];if(S.done[id]!==day()){toggle(id);guia.feitas++}guia.i++;render();window.scrollTo(0,0);return}
- if(b.hasAttribute("data-guia-pular")&&guia){guia.puladas++;guia.i++;render();window.scrollTo(0,0);return}
+ if(b.hasAttribute("data-guia-feito")&&guia){const id=guia.ids[guia.i],min=mine().find(t=>t[0]===id)?.[4]||0;let fez=false;if(S.done[id]!==day()){toggle(id);guia.feitas++;fez=true}if(guia.fx)marcaTempo(fez?min:0,fez);guia.i++;render();window.scrollTo(0,0);return}
+ if(b.hasAttribute("data-guia-pular")&&guia){guia.puladas++;if(guia.fx)marcaTempo(0,false);guia.i++;render();window.scrollTo(0,0);return}
  if(d.rotina||d.sem!==undefined){if(d.rotina)modoEsc=d.rotina;if(d.sem!==undefined)faxDia=+d.sem;if(S.setup){S.modoLimpeza=modoEsc;S.diaFaxina=faxDia;save()}render();return}
  if(b.hasAttribute("data-rotina-ok")){S.modoLimpeza=modoEsc;S.diaFaxina=faxDia;S.setup=true;tab="tarefas";save();render();return}
  if(d.tudo){for(const t of ativas()){S.resp[t[0]]=d.tudo;delete S.fila[t[0]]}save();render();return}
@@ -701,6 +752,11 @@ document.addEventListener("click",e=>{
  if(b.hasAttribute("data-junto")){S.sozinho=false;tab="casa";save();render();return}
  if(d.eu){S.eu=d.eu;save();render();return}
  if(b.hasAttribute("data-resumo")){enviar();return}
+ if(b.hasAttribute("data-resumo-sem")){compartilhar(textoSemana(),"Resumo copiado. Cole no grupo da família.");return}
+ if(b.hasAttribute("data-convidar")){convidar();return}
+ if(b.hasAttribute("data-convite-nao")){S.convidou=true;save();render();return}
+ if(b.hasAttribute("data-codigo-zap")){compartilhar(gerarCodigo(),"Código copiado. Cole na conversa com a pessoa.","aviso-c");return}
+ if(b.hasAttribute("data-fax-compartilhar")&&guia&&guia.min){compartilharFax();return}
  if(b.id==="tema"){S.modo=document.documentElement.dataset.modo==="escuro"?"colorido":"escuro";save();pintar();return}
  if(d.ajuda){open.has(d.ajuda)?open.delete(d.ajuda):open.add(d.ajuda);render();document.querySelector(`[data-ajuda="${d.ajuda}"]`)?.focus();return}
  if(d.editar){ed=rascunho(d.editar);render();document.getElementById("editar").scrollIntoView({block:"nearest"});return}
@@ -708,7 +764,7 @@ document.addEventListener("click",e=>{
  if(b.hasAttribute("data-dividir")){dividir();return}
  if(b.hasAttribute("data-copiar")){copiar();return}
  if(b.hasAttribute("data-usar")){usar();return}
- if(b.id.startsWith("t-")){tab=b.id.slice(2);rapido=false;ed=null;guia=null}
+ if(b.id.startsWith("t-")){tab=b.id.slice(2);rapido=false;ed=null;guia=null;resumo=""}
  else if(d.done)toggle(d.done);
  else if(b.hasAttribute("data-rapido"))rapido=!rapido;
  else if(d.sug){const [n,r,f,m]=SUG[d.sug];add(n,d.em||r,f,m);return}
