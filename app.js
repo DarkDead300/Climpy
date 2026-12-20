@@ -26,6 +26,11 @@ try{const v=JSON.parse(localStorage.getItem("casa"));if(v&&v.rooms&&v.done)S=v}c
 for(const k of ["start","freq","prev","log","resp","turn","edit","vezes","fila","ini","by","pet","mov"])S[k]=S[k]||{};
 S.extra=S.extra||[];S.people=S.people||[];S.quartos=S.quartos||[];S.pets=S.pets||[];S.del=S.del||[];S.hist=S.hist||[];
 S.setup=S.setup||S.people.length>0;S.faxinas=Array.isArray(S.faxinas)?S.faxinas:[];
+// jogo: XP, nível e conquistas
+const jogoNovo=!Number.isFinite(S.xp);
+S.conq=S.conq&&typeof S.conq==="object"?S.conq:{};S.xpDia=S.xpDia&&typeof S.xpDia==="object"?S.xpDia:{};
+S.xp=Number.isFinite(S.xp)?S.xp:S.hist.reduce((n,h)=>n+(h.x??15),0);
+S.total=Number.isFinite(S.total)?S.total:S.hist.length;
 S.modoLimpeza=S.modoLimpeza==="dia"?"dia":"semana";S.diaFaxina=Number.isInteger(S.diaFaxina)&&S.diaFaxina>=0&&S.diaFaxina<=6?S.diaFaxina:6;
 // dias da faxina: um ou vários (ex.: seg, qua e sex); diaFaxina guarda o último deles e marca o fim da semana da sequência
 function normDias(a,f){const v=[...new Set((Array.isArray(a)?a:[]).filter(x=>Number.isInteger(x)&&x>=0&&x<=6))].sort((x,y)=>x-y);return v.length?v:[f]}
@@ -180,7 +185,10 @@ function registraFaxina(g){
  const min=Math.max(1,Math.round(f.seg/6e4)),antes=S.faxinas.filter(x=>x.d!==day()),
   comp=antes.filter(x=>Math.abs(x.est-f.est)<=.3*f.est).map(x=>x.min);
  Object.assign(g,{min,n:f.n,primeira:!comp.length,recorde:comp.length>0&&min<Math.min(...comp),melhor:Math.min(min,...comp)});
- S.faxinas=antes.concat({d:day(),min,n:f.n,est:f.est}).slice(-30);save()}
+ S.faxinas=antes.concat({d:day(),min,n:f.n,est:f.est}).slice(-30);
+ const nv0=nivelDe(S.xp).n;S.xp+=30;g.xp=(g.xp||0)+30;
+ celebra("🧽 Faxina completa! +30 XP",verificaConquistas({recorde:g.recorde}),nv0);
+ save()}
 const fimFax=g=>`<p><b>Tempo total: ${hm(g.min)}</b></p>`+(g.recorde?`<p><span class="selo ganho">🏆 Novo recorde de tempo!</span></p>`:g.primeira?`<p class="soft">Primeira faxina registrada. Da próxima vez, tente bater este tempo!</p>`:`<p class="soft">Seu melhor tempo: ${hm(g.melhor)}</p>`)+`<button class="rapido" data-fax-compartilhar>Compartilhar minha faxina</button>${caixaTexto()}<p id="aviso-f" role="status"></p>`;
 function salaGuia(g,lista,resto,t){
  const salas=[...new Set(g.ids.map(id=>lista.find(x=>x[0]===id)?.[1]).filter(Boolean))],prox=resto.find(x=>x[1]!==t[1]);
@@ -190,7 +198,7 @@ function guiado(){
  while(g.i<g.ids.length&&!lista.find(t=>t[0]===g.ids[g.i]))g.i++;
  const resto=g.ids.slice(g.i).map(id=>lista.find(t=>t[0]===id)).filter(Boolean),t=resto[0];
  if(!t&&g.fx&&!g.reg)registraFaxina(g);
- if(!t)return `<div class="guia fim"><span class="fogo" aria-hidden="true">${g.feitas?"🎉":"👍"}</span><h2>${g.min?"Faxina completa!":g.feitas?"Missão cumprida!":"Por hoje é isso"}</h2><p>${g.feitas} ${g.feitas===1?"tarefa feita":"tarefas feitas"}${g.puladas?" · "+g.puladas+(g.puladas===1?" pulada":" puladas"):""}</p>${g.min?fimFax(g):""}${cartaoSeq()}<button class="primary rapido" data-sair>Voltar para Hoje</button></div>`;
+ if(!t)return `<div class="guia fim"><span class="fogo" aria-hidden="true">${g.feitas?"🎉":"👍"}</span><h2>${g.min?"Faxina completa!":g.feitas?"Missão cumprida!":"Por hoje é isso"}</h2><p>${g.feitas} ${g.feitas===1?"tarefa feita":"tarefas feitas"}${g.puladas?" · "+g.puladas+(g.puladas===1?" pulada":" puladas"):""}</p>${g.min?fimFax(g):""}${g.xp?`<p><span class="selo ganho">+${g.xp} XP nesta sessão</span></p>`:""}${cartaoNivel()}${cartaoSeq()}<button class="primary rapido" data-sair>Voltar para Hoje</button></div>`;
  const total=g.ids.length,p=dono(t),min=resto.reduce((n,x)=>n+x[4],0),pct=g.fx&&g.est?Math.max(0,Math.min(100,100*(1-min/g.est))):100*g.i/total,sala=g.fx?salaGuia(g,lista,resto,t):"";
  const como=t[5]?`<p><b>Pegue:</b> ${t[5]}</p><ol>${t[6].map(x=>"<li>"+x+"</li>").join("")}</ol>${lembreProdutos(t)}`:`<p class="soft">Faça do seu jeito e toque em "Já fiz" quando terminar.</p>`;
  return `<div class="guia"><div class="guia-topo"><button data-sair aria-label="Sair do passo a passo">✕ Sair</button><b>Tarefa ${g.i+1} de ${total}</b></div><div class="barra" aria-hidden="true"><i style="width:${pct}%"></i></div><p class="soft">Faltam uns ${min} min no total</p>${sala}<article class="cartao"><div class="topo">${figura(t)}<span class="info"><b>${esc(t[2])}</b>${quarto(t[1])?`<span class="pill">${ROOMS[t[1]]}</span>`:""}<span class="pill">${t[4]} min</span>${p?`<span class="pill">${av(p)}${esc(p.nome)}</span>`:""}</span></div>${como}</article><button class="primary rapido" data-guia-feito>${resto.length>1?"Já fiz, próxima":"Já fiz, terminar"}</button><button class="rapido" data-guia-pular>Pular esta</button></div>`}
@@ -270,23 +278,90 @@ function fala(){pula();toca([520,780,650],"sine",.2,.12)}
 // plim a cada "Já fiz"; melodia quando acaba o dia
 function som(fim){pula();toca(fim?[523,659,784,1047]:[880,1319],"triangle",.75,.38)}
 function mascote(due){
- const feliz=!due.length&&mine().length>0,n=sequencia().n;
+ const reage=!!reacao&&Date.now()<reacaoAte,feliz=reage||(!due.length&&mine().length>0),n=sequencia().n;
  document.getElementById("boca").setAttribute("d",feliz?"M46 81q14 20 28 0Z":"M50 83q10 12 20 0Z");
  document.getElementById("brilhos").style.display=feliz?"":"none";
  document.getElementById("fala").textContent=feliz?"Tudo em dia! "+(n>1?n+" "+uni(n)+", continue assim!":"Estou brilhando de alegria."):due.length?(due.length===1?"Falta só 1 tarefa hoje. Vamos?":"Hoje temos "+due.length+" tarefas. Uma de cada vez!"):"Vamos adicionar suas tarefas?";
  if(due.length)document.getElementById("fala").textContent=unicas(due).length===1?"Falta só 1 tarefa hoje. Vamos?":"Hoje temos "+unicas(due).length+" tarefas. Uma de cada vez!";
  const q=document.getElementById("seq");q.hidden=!n;q.textContent="🔥 "+n+" "+uni(n);
- if(guia&&tab==="hoje")document.getElementById("fala").textContent=guia.i<guia.ids.length?(guia.fx?"Cômodo por cômodo, você consegue!":"Você consegue! Só esta agora."):(guia.min?"Faxina completa! Você arrasou!":"Missão cumprida!")}
+ if(guia&&tab==="hoje")document.getElementById("fala").textContent=guia.i<guia.ids.length?(guia.fx?"Cômodo por cômodo, você consegue!":"Você consegue! Só esta agora."):(guia.min?"Faxina completa! Você arrasou!":"Missão cumprida!");
+ if(reage)document.getElementById("fala").textContent=reacao;
+ document.getElementById("nivel").textContent="⭐ Nível "+nivelDe(S.xp).n}
 const opcoes=(lista,atual)=>lista.map(([v,n])=>`<option value="${v}"${String(v)===String(atual)?" selected":""}>${n}</option>`).join("");
 const perigo=(chave,texto,extra="")=>`<button type="button" data-apagar="${chave}" ${extra}>${certeza===chave?"Confirmar?":texto}</button>`;
 const abertas=new Set(["moradores"]);
 const secao=(k,titulo,corpo)=>`<details class="sec" data-sec="${k}"${abertas.has(k)?" open":""}><summary>${titulo}</summary>${corpo}</details>`;
-const CONQUISTAS=[["Primeira limpeza",n=>n>=1],["10 tarefas",n=>n>=10],["50 tarefas",n=>n>=50],["3 dias seguidos",(n,q)=>q>=3],["7 dias seguidos",(n,q)=>q>=7],["14 dias seguidos",(n,q)=>q>=14],["30 dias seguidos",(n,q)=>q>=30]];
-const CONQ_SEM=[["Primeira limpeza",n=>n>=1],["10 tarefas",n=>n>=10],["50 tarefas",n=>n>=50],["2 semanas seguidas",(n,q)=>q>=2],["4 semanas seguidas",(n,q)=>q>=4],["8 semanas seguidas",(n,q)=>q>=8]];
-function progresso(){
- const semana=S.hist.filter(h=>h.d>day()-7),mes=S.hist.filter(h=>h.d>day()-30),q=streak(),total=S.hist.length;
- const porPessoa=S.people.length>1?S.people.map(p=>[p,semana.filter(h=>h.p===p.id).length]).sort((a,b)=>b[1]-a[1]).map(([p,n])=>`<div class="linha"><span>${av(p)}${esc(p.nome)}</span><b>${n}</b></div>`).join(""):"";
- return secao("progresso","Progresso e conquistas",`<p><b>${semana.length*10} pontos</b> nos últimos 7 dias</p><p>Tarefas feitas: ${semana.length} em 7 dias e ${mes.length} em 30 dias.</p><p class="soft">${S.modoLimpeza==="dia"?"A cada 4 semanas seguidas você ganha 1 folga (máximo 2). Ela salva a sequência se você pular uma semana.":"A cada 7 dias seguidos você ganha 1 folga (máximo 2). Ela salva a sequência se você ficar um dia sem fazer tarefas."}</p>${porPessoa?"<p><b>Quem fez mais em 7 dias</b></p>"+porPessoa:""}<div class="chips">${(S.modoLimpeza==="dia"?CONQ_SEM:CONQUISTAS).map(([n,ok])=>`<span class="selo ${ok(total,q)?"ganho":""}">${ok(total,q)?"✓ ":""}${n}</span>`).join("")}</div>`)}
+// ---------- jogo: XP, níveis e conquistas ----------
+// XP para chegar a cada nível: 120, 280, 480, 720... (cada nível pede um pouco mais)
+const limiar=L=>(L-1)*(80+20*L);
+const TITULOS=[[1,"Iniciante"],[3,"Ajudante"],[5,"Caprichoso"],[8,"Brilhante"],[12,"Mestre da limpeza"],[18,"Lenda do brilho"]];
+const tituloDe=n=>TITULOS.filter(x=>n>=x[0]).pop()[1];
+function nivelDe(xp){let n=1;while(xp>=limiar(n+1))n++;return {n,atual:xp-limiar(n),prox:limiar(n+1)-limiar(n),titulo:tituloDe(n)}}
+// cada tarefa vale 10 XP mais 1 por minuto (até 60); o dia completo vale mais 20
+const xpTarefa=t=>10+Math.min(60,t?.[4]||5);
+// [id, emoji, nome, descrição, bônus de XP, ok(contexto), progresso(contexto)]
+function conquistas(){
+ const sem=S.modoLimpeza==="dia",ns=sem?[2,4,8,12,26]:[3,7,14,30,60],xs=[30,60,100,200,400];
+ const cont=[[1,"primeira","🌱","Primeira limpeza","Marque sua primeira tarefa.",20],[10,"t10","🧽","10 tarefas","Marque 10 tarefas.",30],[50,"t50","🧼","50 tarefas","Marque 50 tarefas.",60],[100,"t100","🏅","100 tarefas","Marque 100 tarefas.",100],[250,"t250","🏆","250 tarefas","Marque 250 tarefas.",200]]
+  .map(([n,id,emoji,nome,desc,xp])=>({id,emoji,nome,desc,xp,ok:c=>c.total>=n,prog:c=>[Math.min(c.total,n),n]}));
+ const seq=ns.map((n,i)=>({id:"seq"+(i+1),emoji:"🔥",nome:n+" "+uni(n),desc:(sem?"Faça a faxina por ":"Faça tarefas por ")+n+" "+uni(n)+".",xp:xs[i],ok:c=>c.seq>=n,prog:c=>[Math.min(c.seq,n),n]}));
+ const nivel=[[5,"nv5","⭐",50],[10,"nv10","🌟",100]].map(([n,id,emoji,xp])=>({id,emoji,nome:"Nível "+n,desc:"Chegue ao nível "+n+".",xp,ok:c=>c.nv>=n,prog:c=>[Math.min(c.nv,n),n]}));
+ return [...cont,...seq,
+  {id:"perfeito",emoji:"✨",nome:"Dia perfeito",desc:"Termine todas as tarefas de um dia.",xp:30,ok:c=>!!c.ev.dia},
+  {id:"cedo",emoji:"☀️",nome:"Madrugador",desc:"Marque uma tarefa antes das 8h.",xp:25,ok:c=>c.ev.hora<8},
+  {id:"coruja",emoji:"🌙",nome:"Coruja",desc:"Marque uma tarefa depois das 22h.",xp:25,ok:c=>c.ev.hora>=22},
+  {id:"pet",emoji:"🐾",nome:"Amigo dos pets",desc:"Cuide de um pet.",xp:25,ok:c=>!!c.ev.pet},
+  {id:"equipe",emoji:"🤝",nome:"Casa em equipe",desc:"Duas pessoas da casa marcaram tarefas.",xp:40,ok:c=>c.eq>=2},
+  {id:"folga",emoji:"🛡",nome:"Folga bem usada",desc:"Use uma folga para salvar sua sequência.",xp:20,ok:c=>c.cob>0},
+  {id:"faxina",emoji:"🧹",nome:"Faxina completa",desc:"Termine uma faxina guiada até o fim.",xp:50,ok:c=>c.fax>=1},
+  {id:"recorde",emoji:"⚡",nome:"Recorde de faxina",desc:"Bata seu melhor tempo de faxina.",xp:50,ok:c=>!!c.ev.recorde},
+  ...nivel]}
+// ev: o que acabou de acontecer (hora, dia completo, pet, recorde); o resto vem do histórico
+function ctxJogo(ev){
+ const q=sequencia();
+ return {total:S.total,seq:q.melhor,fax:S.faxinas.length,nv:nivelDe(S.xp).n,cob:q.cobertos.size,eq:new Set(S.hist.map(h=>h.p).filter(Boolean)).size,ev:ev||{}}}
+// libera o que foi conquistado e soma o bônus; repete porque o bônus pode subir de nível e liberar outra
+function verificaConquistas(ev){
+ const novas=[],c=ctxJogo(ev);let mudou=true;
+ while(mudou){mudou=false;
+  for(const k of conquistas())if(!S.conq[k.id]&&k.ok(c)){S.conq[k.id]=day();S.xp+=k.xp;novas.push(k);mudou=true;c.nv=nivelDe(S.xp).n}}
+ return novas}
+// avisos que sobem na tela, um de cada vez
+const filaToast=[];let toastOn=false;
+function avisa(msg,tipo=""){
+ if(tipo==="xp")for(let i=filaToast.length-1;i>=0;i--)if(filaToast[i][1]==="xp")filaToast.splice(i,1);
+ filaToast.push([msg,tipo]);if(!toastOn)proximoToast()}
+function proximoToast(){
+ const el=document.getElementById("toast"),x=filaToast.shift();
+ if(!el)return;
+ if(!x){toastOn=false;el.textContent="";el.className="";return}
+ toastOn=true;el.textContent=x[0];el.className=x[1];
+ setTimeout(proximoToast,x[1]==="gde"?3000:1800)}
+// o mascote comemora conquista e subida de nível por alguns segundos
+let reacao="",reacaoAte=0;
+function celebra(msg,novas,nv0){
+ const nv=nivelDe(S.xp),subiu=nv.n>nv0;
+ if(msg)avisa(msg,"xp");
+ for(const k of novas)avisa(k.emoji+" Conquista: "+k.nome+" (+"+k.xp+" XP)","gde");
+ if(subiu)avisa("⭐ Nível "+nv.n+": "+nv.titulo+"!","gde");
+ if(subiu||novas.length){
+  reacao=subiu?"Subimos para o nível "+nv.n+"! Eu amei! 🎉":"Conquista nova: "+novas[0].nome+"! 🏆";
+  reacaoAte=Date.now()+6000;
+  setTimeout(()=>{if(S.setup&&Date.now()>=reacaoAte)mascote(mine().filter(t=>left(t)<=0))},6100);
+  setTimeout(()=>toca(subiu?[523,659,784,1047,1319]:[784,988,1319],"triangle",.75,.3),500)}}
+function cartaoNivel(resumo=true){
+ const n=nivelDe(S.xp),pct=Math.min(100,Math.round(100*n.atual/n.prox)),lista=conquistas(),ganhas=lista.filter(k=>S.conq[k.id]).length;
+ return `<section class="nivelcard"><div class="seqtopo"><span class="estrela" aria-hidden="true">⭐</span><div><b>Nível ${n.n} · ${n.titulo}</b><small>${n.atual} de ${n.prox} XP para o nível ${n.n+1}${resumo?` · 🏆 ${ganhas}/${lista.length}`:""}</small></div></div><div class="barra" role="progressbar" aria-label="XP para o nível ${n.n+1}" aria-valuemin="0" aria-valuemax="${n.prox}" aria-valuenow="${n.atual}"><i style="width:${pct}%"></i></div></section>`}
+function conquistasTab(){
+ const lista=conquistas(),c=ctxJogo(),q=sequencia(),ganhas=lista.filter(k=>S.conq[k.id]).length,sem7=S.hist.filter(h=>h.d>day()-7);
+ const rank=S.people.length>1?S.people.map(p=>[p,sem7.filter(h=>h.p===p.id).reduce((n,h)=>n+(h.x??15),0)]).sort((a,b)=>b[1]-a[1]).map(([p,x])=>`<div class="linha"><span>${av(p)}${esc(p.nome)}</span><b>${x} XP</b></div>`).join(""):"";
+ const cards=lista.map(k=>{const ok=!!S.conq[k.id],p=!ok&&k.prog?k.prog(c):null;
+  return `<li class="conq${ok?" ganha":""}"><span class="emj" aria-hidden="true">${k.emoji}</span><div><b>${esc(k.nome)}</b><small>${k.desc}</small>${ok?`<span class="pill ok">✓ Conquistada · +${k.xp} XP</span>`:p?`<div class="barra" role="progressbar" aria-label="Progresso: ${esc(k.nome)}" aria-valuemin="0" aria-valuemax="${p[1]}" aria-valuenow="${p[0]}"><i style="width:${100*p[0]/p[1]}%"></i></div><small>${p[0]} de ${p[1]} · +${k.xp} XP</small>`:`<span class="pill">+${k.xp} XP</span>`}</div></li>`}).join("");
+ return cartaoNivel(false)
+  +`<div class="stats"><div><b>${S.total}</b><small>tarefas feitas</small></div><div><b>${S.xp}</b><small>XP no total</small></div><div><b>${q.melhor}</b><small>${q.dia?"semanas":"dias"} de recorde</small></div></div>`
+  +(rank?`<h2>XP da semana</h2>`+rank:"")
+  +`<h2>Conquistas (${ganhas}/${lista.length})</h2><ul class="conqs">${cards}</ul>`
+  +secao("xp","Como ganhar XP",`<p>Cada tarefa vale 10 XP, mais 1 XP por minuto dela (até 60).</p><p>Terminar todas as tarefas do dia dá +20 XP. Terminar uma faxina guiada dá +30 XP.</p><p>Cada conquista dá um bônus de XP.</p><p class="soft">${S.modoLimpeza==="dia"?"A cada 4 semanas seguidas você ganha 1 folga (máximo 2). Ela salva a sequência se você pular uma semana.":"A cada 7 dias seguidos você ganha 1 folga (máximo 2). Ela salva a sequência se você ficar um dia sem fazer tarefas."}</p>`)}
 function rotinaUI(){
  const dia=modoEsc==="dia",dias=modoEsc==="dias";
  const botoes=()=>`<div class="chips">${DIAS_C.map((n,i)=>`<button type="button" data-sem="${i}" aria-pressed="${faxDias.includes(i)}">${n}</button>`).join("")}</div>`;
@@ -401,7 +476,7 @@ function convidar(){
 const convidarUI=()=>`<p class="soft">São 2 passos: primeiro o convite com o link do app, depois o código da casa para a pessoa colar lá. Assim ela vê as mesmas tarefas.</p><button class="primary rapido" data-convidar>1. Convidar pelo WhatsApp</button><button class="rapido" data-codigo-zap>2. Enviar o código da casa</button>${linkApp()?"":`<p class="soft"><small>O link do app entra no convite quando você abre o Climpy pelo endereço publicado (o do Netlify).</small></p>`}${caixaTexto()}<p id="aviso-c" role="status"></p>`;
 function compartilharFax(){
  const g=guia,q=sequencia().n;
- compartilhar(`🧼 Faxina feita no Climpy!\n${g.n} ${g.n===1?"tarefa":"tarefas"} em ${hm(g.min)}${g.recorde?" · novo recorde 🏆":""}\n🔥 ${q} ${uni(q)}`,"Texto copiado. Cole onde quiser.","aviso-f",linkApp())}
+ compartilhar(`🧼 Faxina feita no Climpy!\n${g.n} ${g.n===1?"tarefa":"tarefas"} em ${hm(g.min)}${g.recorde?" · novo recorde 🏆":""}\n🔥 ${q} ${uni(q)} · ⭐ Nível ${nivelDe(S.xp).n}`,"Texto copiado. Cole onde quiser.","aviso-f",linkApp())}
 let mes=null,sel=null,mexendo="";
 const dataUTC=d=>new Date(d*864e5);
 const texto=(d,o)=>dataUTC(d).toLocaleDateString("pt-BR",{...o,timeZone:"UTC"});
@@ -455,16 +530,17 @@ function render(){
  S.quartos.forEach(q=>ROOMS[q.id]=esc(q.nome));
  pintar();avisoSalvar();
  const novo=!S.setup;
- for(const x of document.querySelectorAll("nav,#seguranca"))x.hidden=novo;
+ for(const x of document.querySelectorAll("nav,#seguranca,#nivel"))x.hidden=novo;
  document.getElementById("aviso-seg").hidden=novo||!avisoSeg;
  document.getElementById("seguranca").setAttribute("aria-expanded",String(!novo&&avisoSeg));
  if(novo){document.getElementById("view").innerHTML=boasVindas();document.getElementById("fala").textContent="Oi, eu sou o Climpy! Vamos montar sua casa?";return}
  plan();
- for(const k of ["hoje","cal","tarefas","casa"])document.getElementById("t-"+k).setAttribute("aria-pressed",k===tab);
+ for(const k of ["hoje","cal","tarefas","casa","conq"])document.getElementById("t-"+k).setAttribute("aria-pressed",k===tab);
  const list=mine(),due=list.filter(t=>left(t)<=0).sort((a,b)=>urg(b)-urg(a)||(a.slot||0)-(b.slot||0));let h="";
  if(tab==="casa")h=casa();
 
  else if(tab==="cal")h=calendario();
+ else if(tab==="conq")h=conquistasTab();
  else if(tab==="tarefas")h=tarefas();
  else if(guia)h=guiado();
  else{const pend=new Set(due.map(base));
@@ -472,7 +548,7 @@ function render(){
   const min=x=>x.reduce((n,t)=>n+t[4],0),nd=unicas(due).length,no=unicas(ok).length,n=no+nd;
   if(S.people.length>1&&!pessoa(S.eu))h+=quemSou();
   if(S.people.length>1&&!S.convidou)h+=`<section class="seqcard convite"><b>Chame a família!</b><p class="soft">O Climpy fica melhor quando todo mundo marca o que fez.</p><button class="primary rapido" data-convidar>Convidar pelo WhatsApp</button><button class="rapido" data-convite-nao>Agora não</button><p id="aviso-c" role="status"></p></section>`;
-  h+=cartaoSeq();
+  h+=cartaoNivel()+cartaoSeq();
   if(S.modoLimpeza==="dia"){const ds=S.diasFaxina,dist=x=>(x-semDia(day())+7)%7,f=Math.min(...ds.map(dist)),prox=ds.find(x=>dist(x)===f),nomes=ds.map(x=>DIAS_C[x]);
    h+=`<p class="soft"><b>${f===0?"Hoje é dia de faxina!":(ds.length>1?"Próxima faxina: ":"Dia da faxina: ")+DIAS[prox]+(f===1?" (amanhã)":" (em "+f+" dias)")}</b></p>`+(ds.length>1?`<p class="soft">Seus dias de faxina: ${nomes.slice(0,-1).join(", ")} e ${nomes[nomes.length-1]}</p>`:"")}
   if(n)h+=`<p><b>${no} de ${n} feitas hoje</b></p><div class="barra" aria-hidden="true"><i style="width:${100*no/n}%"></i></div>`;
@@ -483,7 +559,6 @@ function render(){
   else h+="<h2>Para hoje: "+nd+(nd?" · "+min(due)+" min":"")+"</h2>"+(cards(due)||"<p>Nada pendente.</p>");
   if(no)h+="<h2>Feito hoje</h2>"+cards(ok);
   if(S.people.length>1&&!rapido)h+=quadro();
-  if(!rapido)h+=progresso();
   if(soon.length&&!rapido)h+="<h2>Nos próximos dias</h2>"+cards(soon)}
  if(tab==="hoje"&&!list.length)h=`<h2>Sua casa ainda não tem tarefas</h2><p class="soft">Escolha o que precisa ser feito em cada cômodo.</p><button class="primary rapido" data-ir>Adicionar tarefas</button>`;
  const foco=chaveFoco();
@@ -519,7 +594,7 @@ function divisao(){
  if(n<2)return h+`<p class="soft">Com uma pessoa só, tudo fica com ela.</p>`;
  return h+`<h2>Quem faz o quê</h2><div class="pizzas">${pizza("Casa toda, no total",list,true)}${rooms.map(([r,c])=>pizza(r==="Casa toda"?"Tarefas gerais":r,c)).join("")}</div>`}
 // ---------- código da casa ----------
-const CAMPOS=["rooms","quartos","extra","edit","freq","vezes","people","resp","fila","ini","turn","done","start","log","by","setup","sozinho","pets","pet","del","mov","hist","modoLimpeza","diaFaxina","diasFaxina","faxinas"];
+const CAMPOS=["rooms","quartos","extra","edit","freq","vezes","people","resp","fila","ini","turn","done","start","log","by","setup","sozinho","pets","pet","del","mov","hist","modoLimpeza","diaFaxina","diasFaxina","faxinas","xp","total","conq","xpDia"];
 const gerarCodigo=()=>JSON.stringify(Object.fromEntries(CAMPOS.map(k=>[k,S[k]])));
 const codigo=()=>`<p class="soft">Copie o código e guarde em um lugar seguro, ou envie para quem mora com você colar aqui. É uma cópia do momento, não atualiza sozinha. O código tem nomes e fotos: envie só para quem mora com você. Usar um código substitui o que está neste celular.</p><button class="rapido" data-copiar>Copiar código da casa</button><textarea id="codigo" rows="3" aria-label="Código da casa" placeholder="Cole aqui o código recebido"></textarea><button class="rapido" data-usar>Usar este código</button><p id="aviso" role="status"></p>`;
 function copiar(){
@@ -540,10 +615,14 @@ function usar(){
    extra:v.extra.filter(t=>/^x[a-z0-9]+$/.test(t[0])&&room(t[1])&&texto(t[2])&&t[3]>0&&t[4]>0).map(t=>[t[0],t[1],t[2],+t[3],+t[4],T.some(m=>m[0]===t[5])?t[5]:undefined]),
    edit:Object.fromEntries(Object.entries(mapa(v.edit,e=>e&&texto(e.nome)&&room(e.room)&&e.min>0)).map(([k,e])=>[k,{nome:e.nome,room:e.room,min:+e.min}])),
    people:v.people.filter(p=>/^p[a-z0-9]+$/.test(p.id)&&texto(p.nome)&&CORES[p.cor]).slice(0,6).map(p=>({id:p.id,nome:p.nome,cor:+p.cor,...cara(p)})),
-   pets:(v.pets||[]).filter(p=>/^a[a-z0-9]+$/.test(p.id)&&texto(p.nome)).map(p=>({id:p.id,nome:p.nome,...cara(p)})),pet:mapa(v.pet,texto),mov:mapa(v.mov,x=>Number.isInteger(x)),del:(v.del||[]).filter(i=>T.some(m=>m[0]===i)),hist:(Array.isArray(v.hist)?v.hist:[]).filter(h=>h&&Number.isInteger(h.d)&&typeof h.i==="string"&&typeof h.p==="string").map(h=>({d:h.d,i:h.i,p:h.p})),
+   pets:(v.pets||[]).filter(p=>/^a[a-z0-9]+$/.test(p.id)&&texto(p.nome)).map(p=>({id:p.id,nome:p.nome,...cara(p)})),pet:mapa(v.pet,texto),mov:mapa(v.mov,x=>Number.isInteger(x)),del:(v.del||[]).filter(i=>T.some(m=>m[0]===i)),hist:(Array.isArray(v.hist)?v.hist:[]).filter(h=>h&&Number.isInteger(h.d)&&typeof h.i==="string"&&typeof h.p==="string").map(h=>({d:h.d,i:h.i,p:h.p,x:Number.isFinite(h.x)&&h.x>=0?Math.round(h.x):15})),
    resp:mapa(v.resp,texto),fila:mapa(v.fila,x=>Array.isArray(x)&&x.every(texto)),vezes:mapa(v.vezes,x=>x===2),
    by:mapa(v.by,texto),faxinas:(Array.isArray(v.faxinas)?v.faxinas:[]).filter(x=>x&&Number.isInteger(x.d)&&Number.isFinite(x.min)&&x.min>0&&Number.isFinite(x.est)&&x.est>0).slice(-30).map(x=>({d:x.d,min:Math.round(x.min),n:Math.round(x.n)||0,est:Math.round(x.est)})),setup:true,sozinho:v.sozinho===true,modoLimpeza:v.modoLimpeza==="dia"?"dia":"semana",diaFaxina:Number.isInteger(v.diaFaxina)&&v.diaFaxina>=0&&v.diaFaxina<=6?v.diaFaxina:6,freq:nums(v.freq),ini:nums(v.ini),turn:nums(v.turn),done:nums(v.done),start:nums(v.start),log:nums(v.log)});
   Object.keys(ROOMS).filter(k=>!FIXOS.includes(k)).forEach(k=>delete ROOMS[k]);
+  S.xp=Number.isFinite(v.xp)&&v.xp>=0?Math.round(v.xp):S.hist.reduce((n,h)=>n+h.x,0);
+  S.total=Number.isInteger(v.total)&&v.total>=0?v.total:S.hist.length;
+  S.conq=Object.fromEntries(Object.entries(v.conq||{}).filter(([k,x])=>conquistas().some(c=>c.id===k)&&Number.isInteger(x)));
+  S.xpDia=mapa(v.xpDia,x=>Number.isFinite(x)&&x>=0);
   S.diasFaxina=normDias(v.diasFaxina,S.diaFaxina);S.diaFaxina=Math.max(...S.diasFaxina);
   modoEsc=S.modoLimpeza==="dia"&&S.diasFaxina.length>1?"dias":S.modoLimpeza;faxDias=S.diasFaxina.slice();ed=null;recado="Casa carregada.";save();render()}
  catch(e){document.getElementById("aviso").textContent="Esse código não funcionou. Copie o texto inteiro e tente de novo."}}
@@ -560,7 +639,7 @@ function novoComodo(nome,tipo){
 function zerar(){
  const modo=S.modo;
  for(const k in S)delete S[k];
- Object.assign(S,{modo,rooms:[],done:{},extra:[],people:[],quartos:[],pets:[],del:[],hist:[],faxinas:[],modoLimpeza:"semana",diaFaxina:6,diasFaxina:[6]});
+ Object.assign(S,{modo,rooms:[],done:{},extra:[],people:[],quartos:[],pets:[],del:[],hist:[],faxinas:[],xp:0,total:0,conq:{},xpDia:{},modoLimpeza:"semana",diaFaxina:6,diasFaxina:[6]});
  for(const k of ["start","freq","prev","log","resp","turn","edit","vezes","fila","ini","by","pet","mov"])S[k]={};
  Object.keys(ROOMS).filter(k=>!FIXOS.includes(k)).forEach(k=>delete ROOMS[k]);
  for(const k in qtd)delete qtd[k];for(const k in nomes)delete nomes[k];
@@ -596,14 +675,23 @@ function apagar(i){
   if(ed?.id===i)ed=null}
  save()}
 function toggle(i){
- const d=day(),b=i.split("~")[0],t=mine().find(t=>t[0]===i),feito=S.done[i]===d;
- if(feito)S.hist=S.hist.filter(h=>!(h.i===i&&h.d===d));else S.hist=S.hist.filter(h=>h.d>d-60).concat({d,i,p:(t&&dono(t)?.id)||pessoa(S.eu)?.id||""});
+ const d=day(),b=i.split("~")[0],t=mine().find(t=>t[0]===i),feito=S.done[i]===d,nv0=nivelDe(S.xp).n;
+ let ganho=0;
+ if(feito){const h=S.hist.find(h=>h.i===i&&h.d===d);S.xp=Math.max(0,S.xp-(h?.x??15));S.total=Math.max(0,S.total-1);S.hist=S.hist.filter(h=>!(h.i===i&&h.d===d))}
+ else{ganho=xpTarefa(t);S.xp+=ganho;S.total++;S.hist=S.hist.filter(h=>h.d>d-60).concat({d,i,p:(t&&dono(t)?.id)||pessoa(S.eu)?.id||"",x:ganho})}
  if(!feito)S.by[i]=(t&&dono(t)?.id)||pessoa(S.eu)?.id||"";else delete S.by[i];
  if(feito){S.prev[i]==null?delete S.done[i]:S.done[i]=S.prev[i];delete S.prev[i];if(--S.log[d]<=0)delete S.log[d]}
  else{if(S.done[i]!=null)S.prev[i]=S.done[i];S.done[i]=d;S.log[d]=(S.log[d]||0)+1}
  if(S.resp[b]==="rot"&&t&&freq(t)>1)S.turn[b]=Math.max(0,(S.turn[b]||0)+(feito?-1:1));
- if(!feito)som(!mine().some(t=>left(t)<=0));
- open.delete(i);save()}
+ const fim=!mine().some(t=>left(t)<=0);
+ if(!feito)som(fim);
+ // bônus do dia completo: sai de novo se a tarefa for desfeita
+ if(feito&&S.xpDia[d]&&!fim){S.xp=Math.max(0,S.xp-S.xpDia[d]);delete S.xpDia[d]}
+ let dia=false;
+ if(!feito&&fim&&!S.xpDia[d]&&mine().length){S.xpDia[d]=20;S.xp+=20;ganho+=20;dia=true}
+ for(const k of Object.keys(S.xpDia))if(+k<d-60)delete S.xpDia[k];
+ if(!feito)celebra("+"+ganho+" XP"+(dia?" · dia completo! 🎉":""),verificaConquistas({hora:new Date().getHours(),dia,pet:!!S.pet[b]}),nv0);
+ open.delete(i);save();return ganho}
 // ignora o segundo toque de um toque duplo (a lista se reorganiza e o toque cairia em outra tarefa)
 let ultimoToque=0;const rapidoDemais=()=>{const a=Date.now();if(a-ultimoToque<300)return true;ultimoToque=a;return false};
 document.addEventListener("click",e=>{
@@ -616,7 +704,7 @@ document.addEventListener("click",e=>{
  if(b.id==="seguranca"){avisoSeg=!avisoSeg;render();return}
  if(b.hasAttribute("data-guia")){const f=filaGuia(devidas());if(f.length){const fx=S.modoLimpeza==="dia"&&f.some(faxina);guia={ids:f.map(t=>t[0]),i:0,feitas:0,puladas:0,fx,est:f.reduce((n,t)=>n+t[4],0),ult:Date.now()};if(fx&&S.fax?.d!==day())S.fax={d:day(),seg:0,n:0,est:0}}render();window.scrollTo(0,0);return}
  if(b.hasAttribute("data-sair")){guia=null;render();return}
- if(b.hasAttribute("data-guia-feito")&&guia){if(rapidoDemais())return;const id=guia.ids[guia.i],min=mine().find(t=>t[0]===id)?.[4]||0;let fez=false;if(S.done[id]!==day()){toggle(id);guia.feitas++;fez=true}if(guia.fx)marcaTempo(fez?min:0,fez);guia.i++;render();window.scrollTo(0,0);return}
+ if(b.hasAttribute("data-guia-feito")&&guia){if(rapidoDemais())return;const id=guia.ids[guia.i],min=mine().find(t=>t[0]===id)?.[4]||0;let fez=false;if(S.done[id]!==day()){guia.xp=(guia.xp||0)+toggle(id);guia.feitas++;fez=true}if(guia.fx)marcaTempo(fez?min:0,fez);guia.i++;render();window.scrollTo(0,0);return}
  if(b.hasAttribute("data-guia-pular")&&guia){if(rapidoDemais())return;guia.puladas++;if(guia.fx)marcaTempo(0,false);guia.i++;render();window.scrollTo(0,0);return}
  if(d.rotina||d.sem!==undefined){
   if(d.rotina){modoEsc=d.rotina;if(modoEsc==="dia")faxDias=[faxDias[faxDias.length-1]];else if(modoEsc==="dias"&&faxDias.length<2)faxDias=[1,3,5]}
@@ -694,6 +782,7 @@ document.addEventListener("change",e=>{const {room,ed:k,by,foto}=e.target.datase
 document.addEventListener("toggle",e=>{const k=e.target.dataset?.sec;if(k)e.target.open?abertas.add(k):abertas.delete(k)},true);
 new MutationObserver(pintar).observe(document.documentElement,{attributeFilter:["data-theme"]});
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",pintar);
+if(jogoNovo&&S.setup){verificaConquistas();save()}
 render();
 // virou o dia com o app aberto: atualiza a tela
 let diaVisto=day();

@@ -18,6 +18,15 @@ Site: https://celadon-travesseiro-24b853.netlify.app
 | `fonts/` | Fonte Nunito (licença OFL em `fonts/OFL-Nunito.txt`) |
 | `icons/` | Ícones do app, favicon e imagem de prévia do WhatsApp (`og.png`) |
 
+## XP, níveis e conquistas
+
+Tudo fica em `app.js`, no bloco "jogo", e é guardado no próprio celular junto com a casa (`xp`, `total`, `conq`, `xpDia`; também vão no código da casa).
+
+- **XP:** cada tarefa vale 10 XP mais 1 por minuto (até 60). Dia completo: +20. Faxina guiada completa: +30. Desfazer uma tarefa devolve o XP dela.
+- **Nível:** o XP para chegar ao nível L é `(L-1)*(80+20*L)`. Os títulos estão em `TITULOS`.
+- **Conquistas:** lista em `conquistas()`. Cada uma tem bônus de XP, é liberada uma vez e não some se a tarefa for desfeita. A sequência é em dias, ou em semanas no modo faxina.
+- **Casas antigas:** na primeira abertura depois da atualização, o XP inicial vem do histórico e as conquistas já merecidas são liberadas sem aviso.
+
 ## Publicar
 
 O Netlify publica sozinho a cada commit na branch `main`. Não há etapa de build.
