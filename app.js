@@ -286,7 +286,8 @@ function mascote(due){
  const q=document.getElementById("seq");q.hidden=!n;q.textContent="🔥 "+n+" "+uni(n);
  if(guia&&tab==="hoje")document.getElementById("fala").textContent=guia.i<guia.ids.length?(guia.fx?"Cômodo por cômodo, você consegue!":"Você consegue! Só esta agora."):(guia.min?"Faxina completa! Você arrasou!":"Missão cumprida!");
  if(reage)document.getElementById("fala").textContent=reacao;
- document.getElementById("nivel").textContent="⭐ Nível "+nivelDe(S.xp).n}
+ document.getElementById("nivel").textContent="⭐ Nível "+nivelDe(S.xp).n;
+ barraXp()}
 const opcoes=(lista,atual)=>lista.map(([v,n])=>`<option value="${v}"${String(v)===String(atual)?" selected":""}>${n}</option>`).join("");
 const perigo=(chave,texto,extra="")=>`<button type="button" data-apagar="${chave}" ${extra}>${certeza===chave?"Confirmar?":texto}</button>`;
 const abertas=new Set(["moradores"]);
@@ -348,7 +349,19 @@ function celebra(msg,novas,nv0){
   reacao=subiu?"Subimos para o nível "+nv.n+"! Eu amei! 🎉":"Conquista nova: "+novas[0].nome+"! 🏆";
   reacaoAte=Date.now()+6000;
   setTimeout(()=>{if(S.setup&&Date.now()>=reacaoAte)mascote(mine().filter(t=>left(t)<=0))},6100);
-  setTimeout(()=>toca(subiu?[523,659,784,1047,1319]:[784,988,1319],"triangle",.75,.3),500)}}
+  setTimeout(()=>toca(subiu?[523,659,784,1047,1319]:[784,988,1319],"triangle",.75,.3),1200)}}
+// barra de XP fixa embaixo da tela
+let nvBarra=null;
+function barraXp(){
+ const el=document.getElementById("xpbar"),i=el&&el.firstElementChild;
+ if(!el)return;
+ el.hidden=!S.setup;if(!S.setup)return;
+ const n=nivelDe(S.xp),pct=Math.min(100,100*n.atual/n.prox);
+ if(nvBarra!=null&&n.n>nvBarra){
+  i.style.width="100%";
+  setTimeout(()=>{i.style.transition="none";i.style.width="0%";void i.offsetWidth;i.style.transition="";i.style.width=Math.min(100,100*nivelDe(S.xp).atual/nivelDe(S.xp).prox)+"%"},1000)}
+ else i.style.width=pct+"%";
+ nvBarra=n.n}
 function cartaoNivel(resumo=true){
  const n=nivelDe(S.xp),pct=Math.min(100,Math.round(100*n.atual/n.prox)),lista=conquistas(),ganhas=lista.filter(k=>S.conq[k.id]).length;
  return `<section class="nivelcard"><div class="seqtopo"><span class="estrela" aria-hidden="true">⭐</span><div><b>Nível ${n.n} · ${n.titulo}</b><small>${n.atual} de ${n.prox} XP para o nível ${n.n+1}${resumo?` · 🏆 ${ganhas}/${lista.length}`:""}</small></div></div><div class="barra" role="progressbar" aria-label="XP para o nível ${n.n+1}" aria-valuemin="0" aria-valuemax="${n.prox}" aria-valuenow="${n.atual}"><i style="width:${pct}%"></i></div></section>`}
@@ -530,7 +543,7 @@ function render(){
  S.quartos.forEach(q=>ROOMS[q.id]=esc(q.nome));
  pintar();avisoSalvar();
  const novo=!S.setup;
- for(const x of document.querySelectorAll("nav,#seguranca,#nivel"))x.hidden=novo;
+ for(const x of document.querySelectorAll("nav,#seguranca,#nivel,#xpbar"))x.hidden=novo;
  document.getElementById("aviso-seg").hidden=novo||!avisoSeg;
  document.getElementById("seguranca").setAttribute("aria-expanded",String(!novo&&avisoSeg));
  if(novo){document.getElementById("view").innerHTML=boasVindas();document.getElementById("fala").textContent="Oi, eu sou o Climpy! Vamos montar sua casa?";return}
