@@ -37,6 +37,9 @@ function normDias(a,f){const v=[...new Set((Array.isArray(a)?a:[]).filter(x=>Num
 S.diasFaxina=normDias(S.diasFaxina,S.diaFaxina);S.diaFaxina=Math.max(...S.diasFaxina);
 // guarda a escolha da tela "Como você prefere limpar?": semana, um dia só ou vários dias
 function aplicaRotina(){S.modoLimpeza=modoEsc==="semana"?"semana":"dia";S.diasFaxina=normDias(modoEsc==="dia"?faxDias.slice(-1):faxDias,6);S.diaFaxina=Math.max(...S.diasFaxina)}
+// tela de boas-vindas: só na primeira abertura (o Climpy não tem contas; os botões só levam ao app)
+const jaEntrou=()=>{try{return localStorage.getItem("climpy-entrada")==="1"}catch(e){return false}};
+let entrada=!S.setup&&!jaEntrou();
 let trocando="",passo="inicio",quantos=2,resumo="",avisoSeg=false,guia=null,modoEsc=S.modoLimpeza==="dia"&&S.diasFaxina.length>1?"dias":S.modoLimpeza,faxDias=S.diasFaxina.slice();
 let semSalvar=false,pediuPersist=false;
 const avisoSalvar=()=>{const a=document.getElementById("aviso-salvar");if(a)a.hidden=!semSalvar};
@@ -279,7 +282,7 @@ function fala(){pula();toca([520,780,650],"sine",.2,.12)}
 function som(fim){pula();toca(fim?[523,659,784,1047]:[880,1319],"triangle",.75,.38)}
 function mascote(due){
  const reage=!!reacao&&Date.now()<reacaoAte,feliz=reage||(!due.length&&mine().length>0),n=sequencia().n;
- document.getElementById("boca").setAttribute("d",feliz?"M46 81q14 20 28 0Z":"M50 83q10 12 20 0Z");
+ document.getElementById("boca").setAttribute("d",feliz?"M168 274Q195 316 222 274Z":"M176 276Q195 304 214 276Z");
  document.getElementById("brilhos").style.display=feliz?"":"none";
  document.getElementById("fala").textContent=feliz?"Tudo em dia! "+(n>1?n+" "+uni(n)+", continue assim!":"Estou brilhando de alegria."):due.length?(due.length===1?"Falta só 1 tarefa hoje. Vamos?":"Hoje temos "+due.length+" tarefas. Uma de cada vez!"):"Vamos adicionar suas tarefas?";
  if(due.length)document.getElementById("fala").textContent=unicas(due).length===1?"Falta só 1 tarefa hoje. Vamos?":"Hoje temos "+unicas(due).length+" tarefas. Uma de cada vez!";
@@ -543,6 +546,8 @@ function render(){
  S.quartos.forEach(q=>ROOMS[q.id]=esc(q.nome));
  pintar();avisoSalvar();
  const novo=!S.setup;
+ const ent=novo&&entrada,tela=document.getElementById("entrada");
+ if(tela.hidden===ent){tela.hidden=!ent;document.querySelector("main").inert=ent;document.documentElement.style.overflow=ent?"hidden":""}
  for(const x of document.querySelectorAll("nav,#seguranca,#nivel,#xpbar"))x.hidden=novo;
  document.getElementById("aviso-seg").hidden=novo||!avisoSeg;
  document.getElementById("seguranca").setAttribute("aria-expanded",String(!novo&&avisoSeg));
@@ -711,6 +716,7 @@ document.addEventListener("click",e=>{
  const b=e.target.closest("button");
  if(!b)return;
  const d=b.dataset;
+ if(d.entrar){entrada=false;try{localStorage.setItem("climpy-entrada","1")}catch(e){}render();window.scrollTo(0,0);const h=document.querySelector("#view h2");if(h){h.tabIndex=-1;h.focus({preventScroll:true})}return}
  if(b.id==="mascote"){fala();return}
  if(d.apagar){if(certeza!==d.apagar)certeza=d.apagar;else{certeza="";apagar(d.apagar)}render();return}
  if(!b.hasAttribute("data-zerar"))certeza="";
